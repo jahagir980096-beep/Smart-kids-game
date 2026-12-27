@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStringList(listVal, maxLen) {
+      return listVal is list &&
+             listVal.size() <= maxLen &&
+             (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 64));
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidStudentProfile(data, userId) {
+      return data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 60 &&
+             data.gradeLevel is string && data.gradeLevel.size() >= 1 && data.gradeLevel.size() <= 30 &&
+             data.avatarEmoji is string && data.avatarEmoji.size() >= 1 && data.avatarEmoji.size() <= 16 &&
+             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 1000000 &&
+             data.rewardPoints is int && data.rewardPoints >= 0 && data.rewardPoints <= 10000000 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 1000000 &&
+             data.correctAnswers is int && data.correctAnswers >= 0 && data.correctAnswers <= 10000000 &&
+             data.totalQuestions is int && data.totalQuestions >= 0 && data.totalQuestions <= 10000000 &&
+             data.learningTimeSeconds is int && data.learningTimeSeconds >= 0 && data.learningTimeSeconds <= 100000000 &&
+             data.currentLevel is int && data.currentLevel >= 1 && data.currentLevel <= 999 &&
+             data.dailyChallengeDate is string && data.dailyChallengeDate.size() <= 16 &&
+             data.dailyChallengeProgress is int && data.dailyChallengeProgress >= 0 && data.dailyChallengeProgress <= 100 &&
+             data.dailyChallengeCompleted is bool &&
+             isStringList(data.unlockedBadges, 32) &&
+             isStringList(data.completedGameIds, 40) &&
+             isStringList(data.completedLessonIds, 40) &&
+             data.voiceEnabled is bool &&
+             data.soundEnabled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGameSession(data, userId) {
+      return data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.gameId is string && data.gameId.size() >= 1 && data.gameId.size() <= 60 &&
+             data.gameTitle is string && data.gameTitle.size() >= 1 && data.gameTitle.size() <= 100 &&
+             data.category is string && data.category in ['NEPALI', 'ENGLISH', 'MATH', 'FUN'] &&
+             data.difficulty is string && data.difficulty in ['EASY', 'MEDIUM', 'HARD'] &&
+             data.score is int && data.score >= 0 && data.score <= 1000 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+             data.score <= data.totalQuestions &&
+             data.starsEarned is int && data.starsEarned >= 0 && data.starsEarned <= 100 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 7200 &&
+             data.completed is bool &&
+             data.playedDate is string && data.playedDate.size() >= 1 && data.playedDate.size() <= 16 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- STUDENT PROFILE COLLECTION ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'studentName', 'gradeLevel', 'avatarEmoji',
+                         'totalStars', 'rewardPoints', 'gamesPlayed', 'correctAnswers',
+                         'totalQuestions', 'learningTimeSeconds', 'currentLevel',
+                         'dailyChallengeDate', 'dailyChallengeProgress', 'dailyChallengeCompleted',
+                         'unlockedBadges', 'completedGameIds', 'completedLessonIds',
+                         'voiceEnabled', 'soundEnabled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'studentName', 'gradeLevel', 'avatarEmoji',
+                         'totalStars', 'rewardPoints', 'gamesPlayed', 'correctAnswers',
+                         'totalQuestions', 'learningTimeSeconds', 'currentLevel',
+                         'dailyChallengeDate', 'dailyChallengeProgress', 'dailyChallengeCompleted',
+                         'unlockedBadges', 'completedGameIds', 'completedLessonIds',
+                         'voiceEnabled', 'soundEnabled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStudentProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidStudentProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Update student profile info & audio preferences
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'studentName', 'gradeLevel', 'avatarEmoji', 'voiceEnabled', 'soundEnabled', 'updatedAt'
+                         ]) ||
+                         // Action 2: Record game/lesson progress, stars, daily challenge, and achievements
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalStars', 'rewardPoints', 'gamesPlayed', 'correctAnswers',
+                           'totalQuestions', 'learningTimeSeconds', 'currentLevel',
+                           'dailyChallengeDate', 'dailyChallengeProgress', 'dailyChallengeCompleted',
+                           'unlockedBadges', 'completedGameIds', 'completedLessonIds', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- GAME SESSIONS SUBCOLLECTION ---
+      match /game_sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'gameId', 'gameTitle', 'category', 'difficulty',
+                           'score', 'totalQuestions', 'starsEarned', 'durationSeconds',
+                           'completed', 'playedDate', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'gameId', 'gameTitle', 'category', 'difficulty',
+                           'score', 'totalQuestions', 'starsEarned', 'durationSeconds',
+                           'completed', 'playedDate', 'createdAt'
+                         ]) &&
+                         isValidGameSession(incoming(), userId);
+
+        // Append-only history: prevent tampering with completed session records
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+    }
+  }
+}
