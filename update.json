@@ -1,7 +1,7 @@
 {
-  "versionCode": 4,
-  "versionName": "2.2.0",
-  "downloadUrl": "",
-  "releaseNotes": "v2.2.0 पब्लिक रिलिज: लुडोमा खेलाडी नाम सेटअप र एनिमेटेड विजेता सेलिब्रेसन, ठूलो स्पष्ट आवाज/भ्वाइस, माथि Back/Forward बटन र सही हिस्ट्री नेभिगेसन, अनि अपडेट लिङ्कको HTML बग समाधान।",
+  "versionCode": 5,
+  "versionName": "2.3.0",
+  "downloadUrl": "https://github.com/jahagir980096-beep/Smart-kids-game/releases/latest/download/MySmartSchool-v2.3.0-universal.apk",
+  "releaseNotes": "v2.3.0 मेजर अपडेट: लुडोका गोटी र बोर्ड अब एकदम सफा 3D शैलीमा, सर्प खेल (Snake) को इन्स्ट्यान्ट टच की-फिक्स र HD हरियो बगैँचा ग्राफिक्स, तारा (★) सेफ कोठा, ठूलो 3D पासा, र GitHub बाट अटोमेटिक APK अपडेट!",
   "mandatory": false
 }

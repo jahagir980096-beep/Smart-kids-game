@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -73,7 +74,10 @@ import com.example.ui.theme.SunYellow
 import com.example.ui.theme.liquidGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
@@ -663,9 +667,10 @@ fun LudoGameEngineView(
                 drawYard(9, 9, cell, LudoColor.BLUE, yardInnerColor, seats[LudoColor.BLUE] != SeatType.OFF, turnColor == LudoColor.BLUE, turnGlowAlpha)
 
                 LudoColor.entries.forEach { lc ->
-                    homeStretchFor(lc).forEach { (r, c) -> drawCellRect(r, c, cell, lc.soft) }
+                    val stretchColor = lc.color.copy(alpha = 0.78f)
+                    homeStretchFor(lc).forEach { (r, c) -> drawCellRect(r, c, cell, stretchColor) }
                     val (sr, sc) = OUTER_TRACK[lc.startOffset]
-                    drawCellRect(sr, sc, cell, lc.soft)
+                    drawCellRect(sr, sc, cell, stretchColor)
                 }
 
                 for (r in 0..14) {
@@ -677,7 +682,7 @@ fun LudoGameEngineView(
                                 color = boardLineColor,
                                 topLeft = Offset(c * cell, r * cell),
                                 size = Size(cell, cell),
-                                style = Stroke(width = 1.1f)
+                                style = Stroke(width = 1.2f)
                             )
                         }
                     }
@@ -685,10 +690,14 @@ fun LudoGameEngineView(
 
                 SAFE_INDICES.forEach { idx ->
                     val (r, c) = OUTER_TRACK[idx]
-                    drawCircle(
-                        color = SunYellow.copy(alpha = 0.85f),
-                        radius = cell * 0.22f,
-                        center = Offset((c + 0.5f) * cell, (r + 0.5f) * cell)
+                    val isStartSquare = idx == 0 || idx == 13 || idx == 26 || idx == 39
+                    drawStar(
+                        cx = (c + 0.5f) * cell,
+                        cy = (r + 0.5f) * cell,
+                        outerR = cell * 0.34f,
+                        innerR = cell * 0.15f,
+                        fillColor = if (isStartSquare) Color.White else Color(0xFFF59E0B),
+                        strokeColor = if (isStartSquare) Color.Black.copy(alpha = 0.25f) else Color(0xFFB45309)
                     )
                 }
 
@@ -698,21 +707,48 @@ fun LudoGameEngineView(
                 val top = 6f * cell
                 val right = 9f * cell
                 val bottom = 9f * cell
-                drawPath(Path().apply { moveTo(left, bottom); lineTo(right, bottom); lineTo(cx, cy); close() }, LudoColor.RED.color)
-                drawPath(Path().apply { moveTo(left, top); lineTo(right, top); lineTo(cx, cy); close() }, LudoColor.YELLOW.color)
-                drawPath(Path().apply { moveTo(left, top); lineTo(left, bottom); lineTo(cx, cy); close() }, LudoColor.GREEN.color)
-                drawPath(Path().apply { moveTo(right, top); lineTo(right, bottom); lineTo(cx, cy); close() }, LudoColor.BLUE.color)
-                drawCircle(color = Color(0xFFFFF4D6), radius = cell * 0.28f, center = Offset(cx, cy))
+                listOf(
+                    Triple(Offset(left, bottom), Offset(right, bottom), LudoColor.RED.color),
+                    Triple(Offset(left, top), Offset(right, top), LudoColor.YELLOW.color),
+                    Triple(Offset(left, top), Offset(left, bottom), LudoColor.GREEN.color),
+                    Triple(Offset(right, top), Offset(right, bottom), LudoColor.BLUE.color),
+                ).forEach { (p1, p2, col) ->
+                    val tri = Path().apply { moveTo(p1.x, p1.y); lineTo(p2.x, p2.y); lineTo(cx, cy); close() }
+                    drawPath(tri, col)
+                    drawPath(tri, Color.White, style = Stroke(width = 1.4f))
+                }
+                drawCircle(color = Color(0xFFFFFBEB), radius = cell * 0.52f, center = Offset(cx, cy))
+                drawCircle(color = Color(0xFFF59E0B), radius = cell * 0.52f, center = Offset(cx, cy), style = Stroke(width = 2.2f))
+                drawStar(cx, cy, cell * 0.32f, cell * 0.14f, Color(0xFFF59E0B), Color(0xFFB45309))
 
-                // Draw non-turn players first, then current player on top for crisp visibility
+                // Group tokens sharing a cell so stacked tokens fan out cleanly and stay clearly visible
+                val cellGroups = linkedMapOf<String, MutableList<LudoTokenDrawItem>>()
                 val drawOrder = activeColors.filter { it != turnColor } + listOfNotNull(turnColor.takeIf { it in activeColors })
                 drawOrder.forEach { lc ->
                     val list = tokens[lc] ?: return@forEach
                     list.forEachIndexed { idx, steps ->
                         val (r, c) = tokenBoardPosition(lc, idx, steps)
-                        val highlight = lc == turnColor && idx in movableSet
-                        val dupOffset = list.take(idx).count { it == steps && steps in 0..55 } * 0.14f
-                        drawLudoToken(r - dupOffset, c + dupOffset, cell, lc.color, lc.ring, highlight)
+                        val key = if (steps in 0..55) "${(r * 10).toInt()},${(c * 10).toInt()}" else "yard_${lc.name}_$idx"
+                        cellGroups.getOrPut(key) { mutableListOf() }.add(LudoTokenDrawItem(lc, idx, r, c))
+                    }
+                }
+                val fanOffsets = listOf(-0.20f to -0.18f, 0.20f to -0.18f, -0.20f to 0.18f, 0.20f to 0.18f)
+                cellGroups.values.forEach { group ->
+                    val multi = group.size > 1
+                    val scale = if (multi) 0.78f else 1.04f
+                    group.forEachIndexed { gIdx, item ->
+                        val (ox, oy) = if (multi) fanOffsets[gIdx % fanOffsets.size] else 0f to 0f
+                        val highlight = item.lc == turnColor && item.idx in movableSet
+                        drawLudoToken(
+                            r = item.r + oy,
+                            c = item.c + ox,
+                            cell = cell,
+                            color = item.lc.color,
+                            ringColor = item.lc.ring,
+                            highlight = highlight,
+                            pulseAlpha = turnGlowAlpha,
+                            scaleFactor = scale
+                        )
                     }
                 }
             }
@@ -876,32 +912,45 @@ private fun DrawScope.drawYard(
     isCurrentTurn: Boolean,
     turnGlowAlpha: Float,
 ) {
-    val yardColor = if (isActiveSeat) ludoColor.color else ludoColor.color.copy(alpha = 0.28f)
+    val yardColor = if (isActiveSeat) ludoColor.color else ludoColor.color.copy(alpha = 0.30f)
     drawRect(
-        color = yardColor.copy(alpha = if (isActiveSeat) 0.90f else 0.45f),
+        color = yardColor,
         topLeft = Offset(startC * cell, startR * cell),
         size = Size(6f * cell, 6f * cell)
     )
+    drawRect(
+        color = Color.White.copy(alpha = 0.42f),
+        topLeft = Offset(startC * cell + 1.5f, startR * cell + 1.5f),
+        size = Size(6f * cell - 3f, 6f * cell - 3f),
+        style = Stroke(width = 2f)
+    )
     drawRoundRect(
         color = if (isActiveSeat) innerColor else innerColor.copy(alpha = 0.55f),
-        topLeft = Offset((startC + 1f) * cell, (startR + 1f) * cell),
-        size = Size(4f * cell, 4f * cell),
-        cornerRadius = CornerRadius(cell * 0.45f, cell * 0.45f)
+        topLeft = Offset((startC + 0.85f) * cell, (startR + 0.85f) * cell),
+        size = Size(4.3f * cell, 4.3f * cell),
+        cornerRadius = CornerRadius(cell * 0.55f, cell * 0.55f)
     )
     listOf(1.5f to 1.5f, 1.5f to 3.5f, 3.5f to 1.5f, 3.5f to 3.5f).forEach { (dr, dc) ->
+        val center = Offset((startC + dc + 0.5f) * cell, (startR + dr + 0.5f) * cell)
         drawCircle(
-            color = yardColor.copy(alpha = if (isActiveSeat) 0.30f else 0.14f),
-            radius = cell * 0.48f,
-            center = Offset((startC + dc + 0.5f) * cell, (startR + dr + 0.5f) * cell)
+            color = ludoColor.soft.copy(alpha = if (isActiveSeat) 0.92f else 0.35f),
+            radius = cell * 0.54f,
+            center = center
+        )
+        drawCircle(
+            color = yardColor,
+            radius = cell * 0.54f,
+            center = center,
+            style = Stroke(width = (cell * 0.09f).coerceAtLeast(1.8f))
         )
     }
     // Bright animated golden border around the active player's corner yard!
     if (isActiveSeat && isCurrentTurn) {
         drawRect(
             color = SunYellow.copy(alpha = turnGlowAlpha),
-            topLeft = Offset(startC * cell + cell * 0.08f, startR * cell + cell * 0.08f),
-            size = Size(6f * cell - cell * 0.16f, 6f * cell - cell * 0.16f),
-            style = Stroke(width = cell * 0.20f)
+            topLeft = Offset(startC * cell + cell * 0.11f, startR * cell + cell * 0.11f),
+            size = Size(6f * cell - cell * 0.22f, 6f * cell - cell * 0.22f),
+            style = Stroke(width = cell * 0.22f)
         )
     }
 }
@@ -910,6 +959,34 @@ private fun DrawScope.drawCellRect(r: Int, c: Int, cell: Float, color: Color) {
     drawRect(color = color, topLeft = Offset(c * cell, r * cell), size = Size(cell, cell))
 }
 
+private fun DrawScope.drawStar(
+    cx: Float,
+    cy: Float,
+    outerR: Float,
+    innerR: Float,
+    fillColor: Color,
+    strokeColor: Color,
+) {
+    val path = Path()
+    for (i in 0 until 10) {
+        val rad = if (i % 2 == 0) outerR else innerR
+        val angle = (PI / 5.0) * i - (PI / 2.0)
+        val x = cx + (cos(angle) * rad).toFloat()
+        val y = cy + (sin(angle) * rad).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    drawPath(path = path, color = fillColor)
+    drawPath(path = path, color = strokeColor, style = Stroke(width = 1.2f))
+}
+
+private data class LudoTokenDrawItem(
+    val lc: LudoColor,
+    val idx: Int,
+    val r: Float,
+    val c: Float,
+)
+
 private fun DrawScope.drawLudoToken(
     r: Float,
     c: Float,
@@ -917,21 +994,69 @@ private fun DrawScope.drawLudoToken(
     color: Color,
     ringColor: Color,
     highlight: Boolean,
+    pulseAlpha: Float = 1f,
+    scaleFactor: Float = 1f,
 ) {
     val cx = (c + 0.5f) * cell
     val cy = (r + 0.5f) * cell
+    val rad = cell * 0.38f * scaleFactor
+    val lift = if (highlight) (pulseAlpha - 0.5f).coerceAtLeast(0f) * cell * 0.22f else 0f
+    val py = cy - lift
+
+    // Animated golden halo for movable tokens
     if (highlight) {
         drawCircle(
-            color = SunYellow,
-            radius = cell * 0.50f,
+            color = SunYellow.copy(alpha = pulseAlpha),
+            radius = cell * (0.48f + (pulseAlpha - 0.5f) * 0.08f),
             center = Offset(cx, cy),
             style = Stroke(width = cell * 0.14f)
         )
     }
-    drawCircle(color = Color.Black.copy(alpha = 0.24f), radius = cell * 0.36f, center = Offset(cx, cy + cell * 0.05f))
-    drawCircle(color = color, radius = cell * 0.34f, center = Offset(cx, cy))
-    drawCircle(color = ringColor, radius = cell * 0.20f, center = Offset(cx, cy), style = Stroke(width = cell * 0.07f))
-    drawCircle(color = ringColor, radius = cell * 0.07f, center = Offset(cx, cy))
+
+    // Soft elliptical ground shadow
+    drawOval(
+        color = Color.Black.copy(alpha = 0.30f),
+        topLeft = Offset(cx - rad * 0.85f, cy + rad * 0.28f),
+        size = Size(rad * 1.70f, rad * 0.68f)
+    )
+
+    // Crisp 3D Teardrop / Pawn Silhouette
+    val pawn = Path().apply {
+        moveTo(cx, py + rad * 0.72f)
+        cubicTo(
+            cx - rad * 1.05f, py + rad * 0.12f,
+            cx - rad * 0.95f, py - rad * 0.95f,
+            cx, py - rad * 0.95f
+        )
+        cubicTo(
+            cx + rad * 0.95f, py - rad * 0.95f,
+            cx + rad * 1.05f, py + rad * 0.12f,
+            cx, py + rad * 0.72f
+        )
+        close()
+    }
+
+    val glossyBrush = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to Color.White,
+            0.24f to color,
+            0.85f to color,
+            1.0f to Color.Black.copy(alpha = 0.55f)
+        ),
+        center = Offset(cx - rad * 0.30f, py - rad * 0.42f),
+        radius = rad * 1.25f
+    )
+    drawPath(path = pawn, brush = glossyBrush)
+
+    // Crisp white border + dark hairline so pieces stand out sharply on every tile
+    drawPath(path = pawn, color = Color.White, style = Stroke(width = (cell * 0.09f * scaleFactor).coerceAtLeast(1.8f)))
+    drawPath(path = pawn, color = Color.Black.copy(alpha = 0.35f), style = Stroke(width = 0.9f))
+
+    // Bright inner crown medallion
+    val headCy = py - rad * 0.22f
+    drawCircle(color = Color.White, radius = rad * 0.44f, center = Offset(cx, headCy))
+    drawCircle(color = color, radius = rad * 0.22f, center = Offset(cx, headCy))
+    drawCircle(color = ringColor.copy(alpha = 0.7f), radius = rad * 0.08f, center = Offset(cx - rad * 0.07f, headCy - rad * 0.07f))
 }
 
 @Composable
@@ -942,13 +1067,13 @@ private fun DiceFaceCanvas(value: Int, showQuestion: Boolean) {
     }
     Canvas(
         modifier = Modifier
-            .size(50.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFFFFF6F9))
+            .size(52.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(Color.White)
             .padding(5.dp)
     ) {
-        val pipColor = Color(0xFF281521)
-        val r = size.minDimension * 0.105f
+        val pipColor = if (value == 1 || value == 6) Color(0xFFE11D48) else Color(0xFF1E1028)
+        val r = size.minDimension * 0.115f
         val left = size.width * 0.22f
         val right = size.width * 0.78f
         val top = size.height * 0.22f

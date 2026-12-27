@@ -2,17 +2,23 @@ name: Build & Publish Public Release APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*.*.*"
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag (e.g. v2.2.0)"
-        required: true
-        default: "v2.2.0"
+        description: "Release tag (leave empty to auto-read from build.gradle.kts)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-release:
@@ -29,6 +35,23 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve Release Version & Tag
+        id: ver
+        run: |
+          INPUT_TAG="${{ github.event.inputs.tag_name }}"
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+            TAG="v${VER}"
+          fi
+          CLEAN_VER="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG} (version ${CLEAN_VER})"
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest
@@ -51,8 +74,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
-          CLEAN_VER="${TAG#v}"
+          CLEAN_VER="${{ steps.ver.outputs.version }}"
           if [ "${{ steps.keystore.outputs.signed }}" = "true" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             ./gradlew :app:assembleRelease
             cp app/build/outputs/apk/release/app-release.apk "MySmartSchool-v${CLEAN_VER}-universal.apk"
@@ -67,8 +89,8 @@ jobs:
       - name: Publish Public GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
-          name: My Smart School ${{ github.event.inputs.tag_name || github.ref_name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: My Smart School ${{ steps.ver.outputs.tag }}
           draft: false
           prerelease: false
           make_latest: "true"
@@ -77,8 +99,8 @@ jobs:
             🇳🇵 **My Smart School — Public Release (Universal APK for Phone, Tablet & Chromebook)**
 
             - क्रिएटेड बाइ जहागिर (JAHAGIR) • WhatsApp: +9779800961009
-            - लुडोमा २/३/४ खेलाडी नाम सेटअप, घर (corner) भित्र नाम ब्याज र एनिमेटेड विजेता सेलिब्रेसन
-            - ठूलो र स्पष्ट गेम आवाज + नेपाली/अङ्ग्रेजी TTS भ्वाइस
-            - माथि Back (←) र Forward (→) बटन र सही हिस्ट्री नेभिगेसन
-            - GitHub अटो-अपडेटमा HTML पेज बग समाधान
+            - **लुडो 3D सफा गोटी र HD बोर्ड:** चम्किलो 3D पाउन गोटी, तारा (★) सेफ कोठा, चम्किने गोटी र ठूलो पासा
+            - **सर्प खेल (Snake) की-फिक्स + HD ग्राफिक्स:** इन्स्ट्यान्ट टच 3D D-Pad र स्वाइप कन्ट्रोल
+            - **स्पष्ट नेपाली/अङ्ग्रेजी भ्वाइस र साउन्ड**
+            - **अटोमेटिक GitHub APK अपडेट** (एपभित्रैबाट सिधै नयाँ APK डाउनलोड)
           files: MySmartSchool-v*-universal.apk

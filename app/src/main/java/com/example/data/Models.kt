@@ -71,7 +71,7 @@ data class StudentProfile(
     val soundEnabled: Boolean = true,
     val themeMode: String = "LIGHT",
     val autoUpdateEnabled: Boolean = true,
-    val updateFeedUrl: String = "",
+    val updateFeedUrl: String = "jahagir980096-beep/Smart-kids-game",
     val lastUpdateCheckMillis: Long = 0L,
 )
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -57,7 +58,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -262,7 +265,17 @@ fun SnakeGameEngineView(
         isGameOver = false
     }
 
+    var pressedDir by remember { mutableStateOf<SnakeDir?>(null) }
+    val uiScope = rememberCoroutineScope()
+
     fun queueDirection(next: SnakeDir) {
+        if (isGameOver || tournamentDone || showSetup) return
+        if (isPaused) isPaused = false
+        pressedDir = next
+        uiScope.launch {
+            delay(140)
+            if (pressedDir == next) pressedDir = null
+        }
         val lastPlanned = dirQueue.lastOrNull()
             ?: runners.firstOrNull { it.seat == activeHuman }?.dir
             ?: SnakeDir.RIGHT
@@ -518,18 +531,18 @@ fun SnakeGameEngineView(
             }
         }
 
-        // Liquid Glass Snake Arena Board
+        // Lush Garden 3D Snake Arena Board
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = Color.Transparent,
+            color = Color(0xFF15803D),
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .liquidGlass(shape = RoundedCornerShape(22.dp), elevation = 6.dp)
                 .padding(4.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                .background(Color(0xFFBCEB8A))
                 .pointerInput(Unit) {
                     var totalDragX = 0f
                     var totalDragY = 0f
@@ -539,7 +552,7 @@ fun SnakeGameEngineView(
                             change.consume()
                             totalDragX += dragAmount.x
                             totalDragY += dragAmount.y
-                            if (abs(totalDragX) > 16f || abs(totalDragY) > 16f) {
+                            if (abs(totalDragX) > 14f || abs(totalDragY) > 14f) {
                                 if (abs(totalDragX) > abs(totalDragY)) {
                                     queueDirection(if (totalDragX > 0) SnakeDir.RIGHT else SnakeDir.LEFT)
                                 } else {
@@ -557,35 +570,120 @@ fun SnakeGameEngineView(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val cellW = size.width / gridSize
                     val cellH = size.height / gridSize
+                    // Lush Garden Grass Checkerboard
                     for (y in 0 until gridSize) {
                         for (x in 0 until gridSize) {
-                            if ((x + y) % 2 == 0) {
-                                drawRect(
-                                    color = Color.White.copy(alpha = 0.14f),
-                                    topLeft = Offset(x * cellW, y * cellH),
-                                    size = Size(cellW, cellH)
-                                )
-                            }
-                        }
-                    }
-                    runners.filter { it.alive }.forEach { r ->
-                        r.segments.forEachIndexed { idx, (sx, sy) ->
-                            val segColor = if (idx == 0) r.seat.head else r.seat.body
-                            val inset = if (idx == 0) 2f else 4f
-                            drawRoundRect(
-                                color = segColor,
-                                topLeft = Offset(sx * cellW + inset, sy * cellH + inset),
-                                size = Size(cellW - inset * 2, cellH - inset * 2),
-                                cornerRadius = CornerRadius(cellW * 0.36f, cellW * 0.36f)
+                            drawRect(
+                                color = if ((x + y) % 2 == 0) Color(0xFFBCEB8A) else Color(0xFFA9DF72),
+                                topLeft = Offset(x * cellW, y * cellH),
+                                size = Size(cellW + 0.5f, cellH + 0.5f)
                             )
                         }
-                        val head = r.segments.first()
-                        val cx = (head.first + 0.5f) * cellW
-                        val cy = (head.second + 0.5f) * cellH
-                        drawCircle(Color.White, radius = cellW * 0.12f, center = Offset(cx - cellW * 0.16f, cy - cellH * 0.14f))
-                        drawCircle(Color.White, radius = cellW * 0.12f, center = Offset(cx + cellW * 0.16f, cy - cellH * 0.14f))
-                        drawCircle(Color(0xFF1A1020), radius = cellW * 0.06f, center = Offset(cx - cellW * 0.16f, cy - cellH * 0.14f))
-                        drawCircle(Color(0xFF1A1020), radius = cellW * 0.06f, center = Offset(cx + cellW * 0.16f, cy - cellH * 0.14f))
+                    }
+
+                    // Glowing Food Halo
+                    val fx = (food.first + 0.5f) * cellW
+                    val fy = (food.second + 0.5f) * cellH
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFFFFF9C4), Color(0x66FACC15), Color.Transparent),
+                            center = Offset(fx, fy),
+                            radius = cellW * 0.72f
+                        ),
+                        radius = cellW * 0.72f,
+                        center = Offset(fx, fy)
+                    )
+
+                    // Smooth Connected 3D Glossy Snakes
+                    runners.filter { it.alive && it.segments.isNotEmpty() }.forEach { r ->
+                        val segCount = r.segments.size
+                        for (idx in segCount - 1 downTo 0) {
+                            val (sx, sy) = r.segments[idx]
+                            val isHead = idx == 0
+                            val tTail = if (segCount > 1) idx.toFloat() / (segCount - 1) else 0f
+                            val radius = if (isHead) cellW * 0.44f else cellW * (0.41f - tTail * 0.12f)
+                            val cx = (sx + 0.5f) * cellW
+                            val cy = (sy + 0.5f) * cellH
+
+                            if (idx > 0) {
+                                val prev = r.segments[idx - 1]
+                                if (abs(prev.first - sx) <= 1 && abs(prev.second - sy) <= 1) {
+                                    drawLine(
+                                        color = r.seat.body,
+                                        start = Offset(cx, cy),
+                                        end = Offset((prev.first + 0.5f) * cellW, (prev.second + 0.5f) * cellH),
+                                        strokeWidth = radius * 1.88f,
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                            }
+
+                            // Drop shadow
+                            drawCircle(
+                                color = Color(0x3814532D),
+                                radius = radius,
+                                center = Offset(cx, cy + cellH * 0.08f)
+                            )
+
+                            // 3D Glossy Sphere
+                            val baseCol = if (isHead) r.seat.head else r.seat.body
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color.White,
+                                        0.28f to baseCol,
+                                        1.0f to r.seat.head
+                                    ),
+                                    center = Offset(cx - radius * 0.30f, cy - radius * 0.32f),
+                                    radius = radius * 1.15f
+                                ),
+                                radius = radius,
+                                center = Offset(cx, cy)
+                            )
+
+                            if (!isHead && idx % 2 == 1) {
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.32f),
+                                    radius = radius * 0.30f,
+                                    center = Offset(cx, cy)
+                                )
+                            }
+
+                            if (isHead) {
+                                val (dirX, dirY) = when (r.dir) {
+                                    SnakeDir.RIGHT -> 1f to 0f
+                                    SnakeDir.LEFT -> -1f to 0f
+                                    SnakeDir.UP -> 0f to -1f
+                                    SnakeDir.DOWN -> 0f to 1f
+                                }
+                                val perpX = -dirY
+                                val perpY = dirX
+
+                                // Cute red tongue
+                                drawLine(
+                                    color = Color(0xFFFF2A55),
+                                    start = Offset(cx + dirX * radius * 0.9f, cy + dirY * radius * 0.9f),
+                                    end = Offset(cx + dirX * radius * 1.38f, cy + dirY * radius * 1.38f),
+                                    strokeWidth = (cellW * 0.08f).coerceAtLeast(2f),
+                                    cap = StrokeCap.Round
+                                )
+
+                                // Expressive directional eyes
+                                val eyeFwd = radius * 0.28f
+                                val eyeSide = radius * 0.44f
+                                val eyeR = radius * 0.30f
+                                listOf(-1f, 1f).forEach { side ->
+                                    val ex = cx + dirX * eyeFwd + perpX * eyeSide * side
+                                    val ey = cy + dirY * eyeFwd + perpY * eyeSide * side
+                                    drawCircle(Color.White, radius = eyeR, center = Offset(ex, ey))
+                                    drawCircle(
+                                        Color(0xFF181024),
+                                        radius = eyeR * 0.55f,
+                                        center = Offset(ex + dirX * eyeR * 0.28f, ey + dirY * eyeR * 0.28f)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -594,14 +692,17 @@ fun SnakeGameEngineView(
                         .offset(x = cellSize * food.first, y = cellSize * food.second)
                         .size(cellSize)
                         .clip(CircleShape)
-                        .background(SunYellowContainer.copy(alpha = if (gameId == "arcade_fruit_snake") 0.42f else 0.92f)),
+                        .background(
+                            if (gameId == "arcade_fruit_snake") Color.Transparent
+                            else Color(0xFFF59E0B)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = foodLabel,
-                        fontSize = if (gameId == "arcade_fruit_snake") 18.sp else 13.sp,
+                        fontSize = if (gameId == "arcade_fruit_snake") 20.sp else 14.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF3E2200)
+                        color = if (gameId == "arcade_fruit_snake") Color(0xFF3E2200) else Color.White
                     )
                 }
 
@@ -609,7 +710,7 @@ fun SnakeGameEngineView(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.62f)),
+                            .background(Color.Black.copy(alpha = 0.68f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -682,14 +783,22 @@ fun SnakeGameEngineView(
             }
         }
 
-        // Instant Liquid Glass D-Pad Controls
+        // Instant Touch-Down 3D D-Pad Controls (fires immediately on finger touch!)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            DPadButton(Icons.Default.KeyboardArrowUp, "माथि", "snake_up") { queueDirection(SnakeDir.UP) }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                DPadButton(Icons.Default.KeyboardArrowLeft, "बायाँ", "snake_left") { queueDirection(SnakeDir.LEFT) }
-                DPadButton(Icons.Default.KeyboardArrowDown, "तल", "snake_down") { queueDirection(SnakeDir.DOWN) }
-                DPadButton(Icons.Default.KeyboardArrowRight, "दायाँ", "snake_right") { queueDirection(SnakeDir.RIGHT) }
+            DPadButton(Icons.Default.KeyboardArrowUp, "माथि", "snake_up", pressed = pressedDir == SnakeDir.UP) {
+                queueDirection(SnakeDir.UP)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                DPadButton(Icons.Default.KeyboardArrowLeft, "बायाँ", "snake_left", pressed = pressedDir == SnakeDir.LEFT) {
+                    queueDirection(SnakeDir.LEFT)
+                }
+                DPadButton(Icons.Default.KeyboardArrowDown, "तल", "snake_down", pressed = pressedDir == SnakeDir.DOWN) {
+                    queueDirection(SnakeDir.DOWN)
+                }
+                DPadButton(Icons.Default.KeyboardArrowRight, "दायाँ", "snake_right", pressed = pressedDir == SnakeDir.RIGHT) {
+                    queueDirection(SnakeDir.RIGHT)
+                }
             }
         }
 
@@ -708,23 +817,34 @@ private fun DPadButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     tag: String,
+    pressed: Boolean = false,
     onClick: () -> Unit
 ) {
+    val bgColor = if (pressed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+    val iconTint = if (pressed) Color.White else MaterialTheme.colorScheme.primary
     Surface(
         modifier = Modifier
-            .size(62.dp)
-            .liquidGlass(shape = RoundedCornerShape(18.dp), tintColor = MaterialTheme.colorScheme.primary, elevation = 4.dp)
+            .width(74.dp)
+            .height(58.dp)
             .testTag(tag)
-            .clickable(onClick = onClick),
+            .pointerInput(onClick) {
+                detectTapGestures(
+                    onPress = {
+                        onClick()
+                    }
+                )
+            },
         shape = RoundedCornerShape(18.dp),
-        color = Color.Transparent
+        color = bgColor,
+        shadowElevation = if (pressed) 1.dp else 6.dp,
+        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(34.dp)
+                tint = iconTint,
+                modifier = Modifier.size(36.dp)
             )
         }
     }
