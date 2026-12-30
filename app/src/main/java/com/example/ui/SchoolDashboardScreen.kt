@@ -139,7 +139,7 @@ fun SchoolDashboardScreen(
                             NepalGameLogoBadge(size = 24.dp)
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = tr("SMART SCHOOL", "SMART SCHOOL"),
+                                text = tr("स्मार्ट किड्स गेम", "SMART KIDS GAME"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFFFFF5F8),
@@ -334,7 +334,7 @@ fun SchoolDashboardScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = tr("MY SMART SCHOOL पाठ्यक्रम", "MY SMART SCHOOL Lessons"),
+                                text = tr("स्मार्ट किड्स गेम पाठ्यक्रम", "Smart Kids Game Lessons"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground

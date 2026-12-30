@@ -8,6 +8,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Typeface
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +60,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -232,6 +237,9 @@ fun LudoGameEngineView(
     var winners by remember { mutableStateOf(listOf<LudoColor>()) }
     var sixStreak by remember { mutableIntStateOf(0) }
     var matchFinished by remember { mutableStateOf(false) }
+    var isAnimatingMove by remember { mutableStateOf(false) }
+    var movingToken by remember { mutableStateOf<Pair<LudoColor, Int>?>(null) }
+    var lastMovedToken by remember { mutableStateOf<Pair<LudoColor, Int>?>(null) }
 
     val activeColors = remember(seats) {
         LudoColor.entries.filter { seats[it] != SeatType.OFF }
@@ -252,6 +260,9 @@ fun LudoGameEngineView(
         diceValue = 0
         awaitingMove = false
         isRolling = false
+        isAnimatingMove = false
+        movingToken = null
+        lastMovedToken = null
         totalCaptures = 0
         turnCount = 0
         winners = emptyList()
@@ -288,14 +299,51 @@ fun LudoGameEngineView(
         return remaining.first()
     }
 
-    fun applyMove(color: LudoColor, tokenIdx: Int, roll: Int) {
-        val curList = (tokens[color] ?: return).toMutableList()
-        val oldSteps = curList[tokenIdx]
+    suspend fun applyMove(color: LudoColor, tokenIdx: Int, roll: Int) {
+        if (isAnimatingMove) return
+        val startList = (tokens[color] ?: return).toMutableList()
+        val oldSteps = startList[tokenIdx]
         if (!canMoveToken(oldSteps, roll)) return
 
-        val newSteps = if (oldSteps < 0) 0 else oldSteps + roll
-        curList[tokenIdx] = newSteps
+        val actorName = playerName(color)
+        val tokenNumLabel = if (isEnglish) "Token ${tokenIdx + 1}" else "गोटी ${localizedNumber(tokenIdx + 1)}"
 
+        isAnimatingMove = true
+        awaitingMove = false
+        movingToken = color to tokenIdx
+
+        val newSteps = if (oldSteps < 0) 0 else oldSteps + roll
+        if (oldSteps < 0) {
+            // Smooth exit from yard onto start square
+            val stepList = startList.toMutableList()
+            stepList[tokenIdx] = 0
+            tokens = tokens.toMutableMap().apply { put(color, stepList) }
+            statusText = if (isEnglish) {
+                "${color.emoji} $actorName: $tokenNumLabel entered the board!"
+            } else {
+                "${color.emoji} $actorName: $tokenNumLabel घरबाट बाहिर निस्कियो!"
+            }
+            audio.playTokenStepSound()
+            delay(280)
+        } else {
+            // Step-by-step hop animation so player clearly sees WHICH token moves and WHERE it goes!
+            for (s in (oldSteps + 1)..newSteps) {
+                val stepList = (tokens[color] ?: startList).toMutableList()
+                stepList[tokenIdx] = s
+                tokens = tokens.toMutableMap().apply { put(color, stepList) }
+                val stepNow = s - oldSteps
+                statusText = if (isEnglish) {
+                    "${color.emoji} $actorName: $tokenNumLabel moving ($stepNow/$roll)..."
+                } else {
+                    "${color.emoji} $actorName: $tokenNumLabel चल्दै (${localizedNumber(stepNow)}/${localizedNumber(roll)})..."
+                }
+                audio.playTokenStepSound()
+                delay(145)
+            }
+        }
+
+        val curList = (tokens[color] ?: startList).toMutableList()
+        curList[tokenIdx] = newSteps
         val mutableAll = tokens.toMutableMap()
         mutableAll[color] = curList
 
@@ -323,10 +371,10 @@ fun LudoGameEngineView(
         }
 
         tokens = mutableAll
-        awaitingMove = false
+        lastMovedToken = color to tokenIdx
+        movingToken = null
         diceValue = 0
 
-        val actorName = playerName(color)
         val reachedHome = newSteps == MAX_STEPS
         val updatedWinners = if (curList.all { it >= MAX_STEPS } && color !in winners) {
             winners + color
@@ -338,8 +386,8 @@ fun LudoGameEngineView(
                 bonusTurn = color !in updatedWinners
                 audio.playCelebrationSound()
                 audio.speak(
-                    neText = "स्याबास! $actorName को गोटी घर पुग्यो!",
-                    enText = "Awesome! $actorName reached home!",
+                    neText = "स्याबास! $actorName को $tokenNumLabel घर पुग्यो!",
+                    enText = "Awesome! $actorName's $tokenNumLabel reached home!",
                     isEnglish = isEnglish
                 )
             }
@@ -352,9 +400,17 @@ fun LudoGameEngineView(
                 )
             }
             else -> {
-                audio.playTokenStepSound()
+                statusText = if (isEnglish) {
+                    "${color.emoji} $actorName moved $tokenNumLabel ($roll steps)"
+                } else {
+                    "${color.emoji} $actorName: $tokenNumLabel चल्यो (${localizedNumber(roll)} कदम)"
+                }
             }
         }
+
+        // Brief pause so player clearly sees the final landing cell before turn switches
+        delay(360)
+        isAnimatingMove = false
 
         val stillPlaying = activeColors.filter { it !in updatedWinners }
         if (stillPlaying.size <= 1) {
@@ -370,7 +426,6 @@ fun LudoGameEngineView(
                 enText = "Congratulations! $winnerName won the Ludo match!",
                 isEnglish = isEnglish
             )
-            // Keep player on LudoWinnerCelebrationOverlay instead of abruptly leaving Ludo!
             return
         }
 
@@ -394,7 +449,7 @@ fun LudoGameEngineView(
     }
 
     suspend fun performRoll(color: LudoColor) {
-        if (isRolling || awaitingMove || matchFinished || screen != LudoScreen.PLAYING) return
+        if (isRolling || awaitingMove || isAnimatingMove || matchFinished || screen != LudoScreen.PLAYING) return
         val seat = seats[color] ?: SeatType.OFF
         val actorName = playerName(color)
         isRolling = true
@@ -402,7 +457,7 @@ fun LudoGameEngineView(
         // Crisp rapid dice rattle (~140ms)
         repeat(4) {
             diceValue = Random.nextInt(1, 7)
-            delay(32)
+            delay(36)
         }
         val activeTokens = tokens[color] ?: listOf(-1, -1, -1, -1)
         val roll = if (seat == SeatType.HUMAN && difficulty == GameDifficulty.EASY && activeTokens.all { it < 0 } && Random.nextFloat() < 0.45f) {
@@ -419,7 +474,7 @@ fun LudoGameEngineView(
             sixStreak = 0
             audio.playWrongSound()
             statusText = if (isEnglish) "Three 6s — turn skipped!" else "लगातार तीन ६ — पालो अर्कोलाई!"
-            delay(220)
+            delay(360)
             diceValue = 0
             val nxt = nextTurnColor(color, winners)
             turnColor = nxt
@@ -433,10 +488,10 @@ fun LudoGameEngineView(
             statusText = if (isEnglish) {
                 "${color.emoji} $actorName rolled $roll — no moves."
             } else {
-                "${color.emoji} $actorName: $roll आयो — चल्ने गोटी छैन।"
+                "${color.emoji} $actorName: ${localizedNumber(roll)} आयो — चल्ने गोटी छैन।"
             }
             audio.playWrongSound()
-            delay(220)
+            delay(480)
             diceValue = 0
             sixStreak = 0
             val nxt = nextTurnColor(color, winners)
@@ -444,20 +499,21 @@ fun LudoGameEngineView(
             val nxtName = playerName(nxt)
             statusText = if (isEnglish) "${nxt.emoji} $nxtName's turn!" else "${nxt.emoji} $nxtName को पालो!"
         } else if (seat == SeatType.HUMAN) {
+            // Always let the human player manually choose which token (1-4) to move!
             awaitingMove = true
             statusText = if (isEnglish) {
-                "${color.emoji} $actorName rolled $roll! Tap a token."
+                "${color.emoji} $actorName rolled $roll! Choose Token 1–4."
             } else {
-                "${color.emoji} $actorName: $roll आयो! गोटी ट्याप गर्नुहोस्।"
+                "${color.emoji} $actorName: ${localizedNumber(roll)} आयो! गोटी छान्नुहोस्।"
             }
         } else {
             awaitingMove = true
             statusText = if (isEnglish) {
                 "🤖 $actorName rolled $roll..."
             } else {
-                "🤖 $actorName ले $roll ल्यायो..."
+                "🤖 $actorName ले ${localizedNumber(roll)} ल्यायो..."
             }
-            delay(180)
+            delay(340)
             val chosen = validMoves.maxByOrNull { idx ->
                 val cur = activeTokens[idx]
                 val target = if (cur < 0) 0 else cur + roll
@@ -476,10 +532,10 @@ fun LudoGameEngineView(
         }
     }
 
-    // Automatic snappy turn for Bot seats
-    LaunchedEffect(turnColor, awaitingMove, isRolling, matchFinished, screen, seats) {
-        if (screen == LudoScreen.PLAYING && !matchFinished && !awaitingMove && !isRolling && seats[turnColor] == SeatType.BOT) {
-            delay(180)
+    // Automatic clear turn for Bot seats (waits until move animation finishes)
+    LaunchedEffect(turnColor, awaitingMove, isRolling, isAnimatingMove, matchFinished, screen, seats) {
+        if (screen == LudoScreen.PLAYING && !matchFinished && !awaitingMove && !isRolling && !isAnimatingMove && seats[turnColor] == SeatType.BOT) {
+            delay(460)
             performRoll(turnColor)
         }
     }
@@ -638,9 +694,9 @@ fun LudoGameEngineView(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("ludo_board_canvas")
-                    .pointerInput(tokens, turnColor, movableSet) {
+                    .pointerInput(tokens, turnColor, movableSet, isAnimatingMove, diceValue) {
                         detectTapGestures { offset ->
-                            if (movableSet.isEmpty()) return@detectTapGestures
+                            if (movableSet.isEmpty() || isAnimatingMove) return@detectTapGestures
                             val cell = size.width / 15f
                             val tapR = offset.y / cell - 0.5f
                             val tapC = offset.x / cell - 0.5f
@@ -651,8 +707,9 @@ fun LudoGameEngineView(
                             }
                             if (nearest != null) {
                                 val (tr, tc) = tokenBoardPosition(turnColor, nearest, nowTokens[nearest])
-                                if (hypot((tapR - tr).toDouble(), (tapC - tc).toDouble()) <= 1.6) {
-                                    applyMove(turnColor, nearest, diceValue)
+                                if (hypot((tapR - tr).toDouble(), (tapC - tc).toDouble()) <= 1.9) {
+                                    val chosenRoll = diceValue
+                                    scope.launch { applyMove(turnColor, nearest, chosenRoll) }
                                 }
                             }
                         }
@@ -735,19 +792,23 @@ fun LudoGameEngineView(
                 val fanOffsets = listOf(-0.20f to -0.18f, 0.20f to -0.18f, -0.20f to 0.18f, 0.20f to 0.18f)
                 cellGroups.values.forEach { group ->
                     val multi = group.size > 1
-                    val scale = if (multi) 0.78f else 1.04f
+                    val scale = if (multi) 0.80f else 1.06f
                     group.forEachIndexed { gIdx, item ->
                         val (ox, oy) = if (multi) fanOffsets[gIdx % fanOffsets.size] else 0f to 0f
-                        val highlight = item.lc == turnColor && item.idx in movableSet
+                        val isCurrentlyMoving = movingToken == (item.lc to item.idx)
+                        val isJustMoved = lastMovedToken == (item.lc to item.idx)
+                        val highlight = !isAnimatingMove && item.lc == turnColor && item.idx in movableSet
                         drawLudoToken(
                             r = item.r + oy,
                             c = item.c + ox,
                             cell = cell,
                             color = item.lc.color,
-                            ringColor = item.lc.ring,
+                            tokenNumber = item.idx + 1,
                             highlight = highlight,
+                            isMoving = isCurrentlyMoving,
+                            isLastMoved = isJustMoved,
                             pulseAlpha = turnGlowAlpha,
-                            scaleFactor = scale
+                            scaleFactor = if (isCurrentlyMoving) 1.18f else scale
                         )
                     }
                 }
@@ -785,22 +846,24 @@ fun LudoGameEngineView(
             }
         }
 
-        // Fast Dice + Quick Token Move Row
+        // Dice + Clear Manual Token Control Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val canRollNow = !isRolling && !awaitingMove && !isAnimatingMove && !matchFinished && seats[turnColor] == SeatType.HUMAN
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = turnColor.color,
-                shadowElevation = 5.dp,
+                shadowElevation = if (canRollNow) 7.dp else 2.dp,
+                border = if (canRollNow) BorderStroke(2.5.dp, SunYellow) else null,
                 modifier = Modifier
-                    .size(66.dp)
+                    .size(68.dp)
                     .scale(diceScale)
                     .rotate(diceAngle)
                     .testTag("ludo_roll_dice_button")
-                    .clickable(enabled = !isRolling && !awaitingMove && !matchFinished && seats[turnColor] == SeatType.HUMAN) {
+                    .clickable(enabled = canRollNow) {
                         scope.launch { performRoll(turnColor) }
                     }
             ) {
@@ -813,8 +876,8 @@ fun LudoGameEngineView(
                 val curName = playerName(turnColor)
                 Button(
                     onClick = { scope.launch { performRoll(turnColor) } },
-                    enabled = !isRolling && !awaitingMove && !matchFinished && seats[turnColor] == SeatType.HUMAN,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    enabled = canRollNow,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = turnColor.color,
@@ -823,42 +886,71 @@ fun LudoGameEngineView(
                 ) {
                     Text(
                         text = when {
-                            awaitingMove -> tr("चम्किरहेको गोटी ट्याप गर्नुहोस्", "Tap a glowing token")
-                            isRolling -> tr("पासा घुम्दैछ...", "Rolling...")
+                            isAnimatingMove -> tr("✨ गोटी चल्दैछ...", "✨ Moving token...")
+                            awaitingMove -> tr("👇 तलबाट गोटी १–४ छान्नुहोस्", "👇 Choose Token 1–4 below")
+                            isRolling -> tr("🎲 पासा घुम्दैछ...", "🎲 Rolling...")
                             else -> tr("🎲 $curName: पासा घुमाउनुहोस्", "🎲 $curName: Roll Dice")
                         },
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
 
-                if (movableSet.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        movableSet.forEach { idx ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = turnColor.color,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("ludo_token_btn_${idx}")
-                                    .clickable { applyMove(turnColor, idx, diceValue) }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = tr(
-                                            "गोटी ${localizedNumber(idx + 1)}",
-                                            "Token ${idx + 1}"
-                                        ),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = turnColor.textOnColor,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
+        // Clear Manual 4-Token Selector (Token 1, 2, 3, 4) so player always knows EXACTLY which token moves!
+        if (awaitingMove && !isAnimatingMove && seats[turnColor] == SeatType.HUMAN && movableSet.isNotEmpty()) {
+            val myTokens = tokens[turnColor] ?: listOf(-1, -1, -1, -1)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                for (idx in 0 until 4) {
+                    val steps = myTokens.getOrElse(idx) { -1 }
+                    val canMove = idx in movableSet
+                    val subLabel = when {
+                        steps >= MAX_STEPS -> tr("✅ पुग्यो", "✅ Home")
+                        canMove && steps < 0 -> tr("🚪 बाहिर", "🚪 Exit")
+                        canMove -> tr("▶ चल्नुहोस्", "▶ Move")
+                        steps < 0 -> tr("🔒 ६ चाहिन्छ", "🔒 Need 6")
+                        else -> tr("✖ मिल्दैन", "✖ Blocked")
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (canMove) turnColor.color else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        shadowElevation = if (canMove) 5.dp else 0.dp,
+                        border = if (canMove) BorderStroke(2.dp, SunYellow) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                            .testTag("ludo_token_btn_${idx}")
+                            .clickable(enabled = canMove) {
+                                val chosenRoll = diceValue
+                                scope.launch { applyMove(turnColor, idx, chosenRoll) }
                             }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = tr("गोटी ${localizedNumber(idx + 1)}", "Token ${idx + 1}"),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (canMove) turnColor.textOnColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = subLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = if (canMove) turnColor.textOnColor.copy(alpha = 0.92f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -992,30 +1084,50 @@ private fun DrawScope.drawLudoToken(
     c: Float,
     cell: Float,
     color: Color,
-    ringColor: Color,
+    tokenNumber: Int,
     highlight: Boolean,
+    isMoving: Boolean = false,
+    isLastMoved: Boolean = false,
     pulseAlpha: Float = 1f,
     scaleFactor: Float = 1f,
 ) {
     val cx = (c + 0.5f) * cell
     val cy = (r + 0.5f) * cell
-    val rad = cell * 0.38f * scaleFactor
-    val lift = if (highlight) (pulseAlpha - 0.5f).coerceAtLeast(0f) * cell * 0.22f else 0f
+    val rad = cell * 0.39f * scaleFactor
+    val lift = when {
+        isMoving -> cell * 0.24f
+        highlight -> (pulseAlpha - 0.5f).coerceAtLeast(0f) * cell * 0.22f
+        else -> 0f
+    }
     val py = cy - lift
 
-    // Animated golden halo for movable tokens
-    if (highlight) {
+    // Animated golden halo for movable tokens, bright cyan-gold halo for currently moving token
+    if (isMoving) {
+        drawCircle(
+            color = Color(0xFF06B6D4).copy(alpha = 0.85f),
+            radius = cell * 0.56f,
+            center = Offset(cx, cy),
+            style = Stroke(width = cell * 0.16f)
+        )
+    } else if (highlight) {
         drawCircle(
             color = SunYellow.copy(alpha = pulseAlpha),
             radius = cell * (0.48f + (pulseAlpha - 0.5f) * 0.08f),
             center = Offset(cx, cy),
             style = Stroke(width = cell * 0.14f)
         )
+    } else if (isLastMoved) {
+        drawCircle(
+            color = Color(0xFF10B981).copy(alpha = 0.72f),
+            radius = cell * 0.46f,
+            center = Offset(cx, cy),
+            style = Stroke(width = cell * 0.10f)
+        )
     }
 
     // Soft elliptical ground shadow
     drawOval(
-        color = Color.Black.copy(alpha = 0.30f),
+        color = Color.Black.copy(alpha = 0.32f),
         topLeft = Offset(cx - rad * 0.85f, cy + rad * 0.28f),
         size = Size(rad * 1.70f, rad * 0.68f)
     )
@@ -1050,13 +1162,19 @@ private fun DrawScope.drawLudoToken(
 
     // Crisp white border + dark hairline so pieces stand out sharply on every tile
     drawPath(path = pawn, color = Color.White, style = Stroke(width = (cell * 0.09f * scaleFactor).coerceAtLeast(1.8f)))
-    drawPath(path = pawn, color = Color.Black.copy(alpha = 0.35f), style = Stroke(width = 0.9f))
+    drawPath(path = pawn, color = Color.Black.copy(alpha = 0.38f), style = Stroke(width = 0.9f))
 
-    // Bright inner crown medallion
-    val headCy = py - rad * 0.22f
-    drawCircle(color = Color.White, radius = rad * 0.44f, center = Offset(cx, headCy))
-    drawCircle(color = color, radius = rad * 0.22f, center = Offset(cx, headCy))
-    drawCircle(color = ringColor.copy(alpha = 0.7f), radius = rad * 0.08f, center = Offset(cx - rad * 0.07f, headCy - rad * 0.07f))
+    // Bright white center medallion with crisp 1–4 number matching the manual buttons!
+    val headCy = py - rad * 0.20f
+    drawCircle(color = Color.White, radius = rad * 0.50f, center = Offset(cx, headCy))
+    val numPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        this.color = if (color == LudoColor.YELLOW.color) Color(0xFF78350F).toArgb() else color.toArgb()
+        textSize = (rad * 0.86f).coerceAtLeast(12f)
+        textAlign = AndroidPaint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    val textY = headCy - (numPaint.descent() + numPaint.ascent()) / 2f
+    drawContext.canvas.nativeCanvas.drawText(tokenNumber.toString(), cx, textY, numPaint)
 }
 
 @Composable

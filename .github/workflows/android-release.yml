@@ -77,30 +77,30 @@ jobs:
           CLEAN_VER="${{ steps.ver.outputs.version }}"
           if [ "${{ steps.keystore.outputs.signed }}" = "true" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             ./gradlew :app:assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk "MySmartSchool-v${CLEAN_VER}-universal.apk"
+            cp app/build/outputs/apk/release/app-release.apk "SmartKidsGame-v${CLEAN_VER}-universal.apk"
           else
             if [ ! -f debug.keystore ]; then
               keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
             fi
             ./gradlew :app:assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk "MySmartSchool-v${CLEAN_VER}-universal.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "SmartKidsGame-v${CLEAN_VER}-universal.apk"
           fi
 
       - name: Publish Public GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: My Smart School ${{ steps.ver.outputs.tag }}
+          name: Smart Kids Game ${{ steps.ver.outputs.tag }}
           draft: false
           prerelease: false
           make_latest: "true"
           generate_release_notes: true
           body: |
-            🇳🇵 **My Smart School — Public Release (Universal APK for Phone, Tablet & Chromebook)**
+            🇳🇵 **Smart Kids Game (स्मार्ट किड्स गेम) — Public Release (Universal APK for Phone, Tablet & Chromebook)**
 
             - क्रिएटेड बाइ जहागिर (JAHAGIR) • WhatsApp: +9779800961009
-            - **लुडो 3D सफा गोटी र HD बोर्ड:** चम्किलो 3D पाउन गोटी, तारा (★) सेफ कोठा, चम्किने गोटी र ठूलो पासा
+            - **लुडो म्यानुअल गोटी छनोट + 1-4 नम्बर + स्टेप-बाइ-स्टेप एनिमेसन:** कुन गोटी चल्यो स्पष्ट देखिने
             - **सर्प खेल (Snake) की-फिक्स + HD ग्राफिक्स:** इन्स्ट्यान्ट टच 3D D-Pad र स्वाइप कन्ट्रोल
             - **स्पष्ट नेपाली/अङ्ग्रेजी भ्वाइस र साउन्ड**
             - **अटोमेटिक GitHub APK अपडेट** (एपभित्रैबाट सिधै नयाँ APK डाउनलोड)
-          files: MySmartSchool-v*-universal.apk
+          files: SmartKidsGame-v*-universal.apk

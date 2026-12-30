@@ -372,7 +372,7 @@ object GameCatalog {
         AchievementBadge("nepali_hero", "नेपाली नायक", "Nepali Hero", "नेपाली सिकाइको खेल पूरा गर्नुभयो।", "🇳🇵"),
         AchievementBadge("abc_explorer", "ABC खोजकर्ता", "ABC Explorer", "अङ्ग्रेजी सिकाइको खेल पूरा गर्नुभयो।", "🔤"),
         AchievementBadge("math_wizard", "गणित जादुगर", "Math Wizard", "गणित खेलमा उत्कृष्ट प्रदर्शन गर्नुभयो।", "🧮"),
-        AchievementBadge("smart_reader", "मेधावी पाठक", "Smart Reader", "MY SMART SCHOOL को पाठ पूरा गर्नुभयो।", "📚"),
+        AchievementBadge("smart_reader", "मेधावी पाठक", "Smart Reader", "स्मार्ट किड्स गेमको पाठ पूरा गर्नुभयो।", "📚"),
         AchievementBadge("star_collector_25", "२५ स्टार संग्रहकर्ता", "25 Stars Club", "जम्मा २५ स्टार जम्मा गर्नुभयो।", "🌟"),
         AchievementBadge("super_scholar_75", "महान विद्यार्थी", "Super Scholar", "जम्मा ७५ स्टार पार गर्नुभयो।", "👑"),
         AchievementBadge("legend_150", "सुपर लेजेन्ड १५०", "Super Legend", "जम्मा १५० स्टार पार गर्नुभयो!", "💎"),

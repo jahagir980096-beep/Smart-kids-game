@@ -1,6 +1,6 @@
 {
-  "name": "My Smart School",
-  "description": "My Smart School featuring Smart Kids Play Zone — colorful Nepali, English, Math, and Fun Learning educational games with stars, achievements, and Parent Dashboard.",
+  "name": "Smart Kids Game",
+  "description": "Smart Kids Game — colorful Nepali, English, Math, and Fun Learning educational games with 3D Ludo, Snake, stars, achievements, and Parent Dashboard.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

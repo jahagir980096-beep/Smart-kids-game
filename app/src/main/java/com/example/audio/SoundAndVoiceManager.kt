@@ -368,20 +368,20 @@ class SoundAndVoiceManager(context: Context) {
         if (!ttsReady || tts == null) {
             initTts()
             pendingUtterance = PendingSpeech(
-                text = if (hasDevanagariVoice) "नमस्ते! आवाज ठीकसँग काम गरिरहेको छ।"
-                else "Hello! Voice is working clearly in My Smart School!",
+                text = if (hasDevanagariVoice) "नमस्ते! स्मार्ट किड्स गेमको आवाज ठीकसँग काम गरिरहेको छ।"
+                else "Hello! Voice is working clearly in Smart Kids Game!",
                 preferEnglish = !hasDevanagariVoice,
-                fallbackEnglish = "Hello! Voice is working clearly in My Smart School!"
+                fallbackEnglish = "Hello! Voice is working clearly in Smart Kids Game!"
             )
         } else if (hasDevanagariVoice) {
             speakInternal(
-                rawText = "नमस्ते! म तपाईंको स्मार्ट स्कूल साथी हुँ। आवाज ठीकसँग काम गरिरहेको छ!",
+                rawText = "नमस्ते! म तपाईंको स्मार्ट किड्स गेम साथी हुँ। आवाज ठीकसँग काम गरिरहेको छ!",
                 preferEnglish = false,
-                fallbackEnglish = "Hello! Voice is working clearly in My Smart School!"
+                fallbackEnglish = "Hello! Voice is working clearly in Smart Kids Game!"
             )
         } else {
             speakInternal(
-                rawText = "Hello! Voice is working clearly in My Smart School Play Zone!",
+                rawText = "Hello! Voice is working clearly in Smart Kids Game!",
                 preferEnglish = true,
                 fallbackEnglish = null
             )

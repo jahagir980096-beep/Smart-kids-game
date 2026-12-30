@@ -239,9 +239,9 @@ object AppUpdateManager {
 
         if (release.isApkDirect) {
             val dmStarted = runCatching {
-                val fileName = "MySmartSchool-v${release.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk"
+                val fileName = "SmartKidsGame-v${release.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk"
                 val request = DownloadManager.Request(Uri.parse(url))
-                    .setTitle("MY SMART SCHOOL v${release.versionName}")
+                    .setTitle("Smart Kids Game v${release.versionName}")
                     .setDescription("नयाँ अपडेट डाउनलोड हुँदैछ... सकिएपछि ट्याप गरेर इन्स्टल गर्नुहोस्।")
                     .setMimeType("application/vnd.android.package-archive")
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
