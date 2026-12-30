@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.mysmartschool.kqzvnx"
     minSdk = 24
     targetSdk = 37
-    versionCode = 5
-    versionName = "2.3.0"
+    versionCode = 6
+    versionName = "2.3.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

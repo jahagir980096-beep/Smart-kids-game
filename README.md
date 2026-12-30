@@ -1,4 +1,4 @@
-# My Smart School (Smart Kids Play Zone)
+# Smart Kids Game (स्मार्ट किड्स गेम)
 
 **नेपालको रमाइलो शैक्षिक गेम 🇳🇵** — Built with Kotlin, Jetpack Compose, Material Design 3, and offline-first Room persistence for Android **Phones, Tablets, and Chromebooks**.
 

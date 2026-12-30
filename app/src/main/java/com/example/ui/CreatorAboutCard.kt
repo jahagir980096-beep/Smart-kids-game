@@ -112,7 +112,7 @@ fun CreatorAboutCard(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "MY SMART SCHOOL",
+                        text = tr("स्मार्ट किड्स गेम", "SMART KIDS GAME"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface

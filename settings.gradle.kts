@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "My Smart School"
+rootProject.name = "Smart Kids Game"
 
 include(":app")
