@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.SoundAndVoiceManager
 import com.example.data.GameDifficulty
+import com.example.games.GameQuestionGenerator.toNepaliNumber
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.localizedNumber
@@ -306,7 +307,7 @@ fun LudoGameEngineView(
         if (!canMoveToken(oldSteps, roll)) return
 
         val actorName = playerName(color)
-        val tokenNumLabel = if (isEnglish) "Token ${tokenIdx + 1}" else "गोटी ${localizedNumber(tokenIdx + 1)}"
+        val tokenNumLabel = if (isEnglish) "Token ${tokenIdx + 1}" else "गोटी ${toNepaliNumber(tokenIdx + 1)}"
 
         isAnimatingMove = true
         awaitingMove = false
@@ -335,7 +336,7 @@ fun LudoGameEngineView(
                 statusText = if (isEnglish) {
                     "${color.emoji} $actorName: $tokenNumLabel moving ($stepNow/$roll)..."
                 } else {
-                    "${color.emoji} $actorName: $tokenNumLabel चल्दै (${localizedNumber(stepNow)}/${localizedNumber(roll)})..."
+                    "${color.emoji} $actorName: $tokenNumLabel चल्दै (${toNepaliNumber(stepNow)}/${toNepaliNumber(roll)})..."
                 }
                 audio.playTokenStepSound()
                 delay(145)
@@ -403,7 +404,7 @@ fun LudoGameEngineView(
                 statusText = if (isEnglish) {
                     "${color.emoji} $actorName moved $tokenNumLabel ($roll steps)"
                 } else {
-                    "${color.emoji} $actorName: $tokenNumLabel चल्यो (${localizedNumber(roll)} कदम)"
+                    "${color.emoji} $actorName: $tokenNumLabel चल्यो (${toNepaliNumber(roll)} कदम)"
                 }
             }
         }
@@ -488,7 +489,7 @@ fun LudoGameEngineView(
             statusText = if (isEnglish) {
                 "${color.emoji} $actorName rolled $roll — no moves."
             } else {
-                "${color.emoji} $actorName: ${localizedNumber(roll)} आयो — चल्ने गोटी छैन।"
+                "${color.emoji} $actorName: ${toNepaliNumber(roll)} आयो — चल्ने गोटी छैन।"
             }
             audio.playWrongSound()
             delay(480)
@@ -504,14 +505,14 @@ fun LudoGameEngineView(
             statusText = if (isEnglish) {
                 "${color.emoji} $actorName rolled $roll! Choose Token 1–4."
             } else {
-                "${color.emoji} $actorName: ${localizedNumber(roll)} आयो! गोटी छान्नुहोस्।"
+                "${color.emoji} $actorName: ${toNepaliNumber(roll)} आयो! गोटी छान्नुहोस्।"
             }
         } else {
             awaitingMove = true
             statusText = if (isEnglish) {
                 "🤖 $actorName rolled $roll..."
             } else {
-                "🤖 $actorName ले ${localizedNumber(roll)} ल्यायो..."
+                "🤖 $actorName ले ${toNepaliNumber(roll)} ल्यायो..."
             }
             delay(340)
             val chosen = validMoves.maxByOrNull { idx ->
